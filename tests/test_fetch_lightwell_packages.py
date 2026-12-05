@@ -293,6 +293,26 @@ class FetchScriptTest(unittest.TestCase):
                     fetch.resolve_token(namespace(client_id="flag-id"))
         self.assertIn("missing credentials", str(caught.exception))
 
+    def test_fetch_all_refreshes_the_token_on_long_pulls(self):
+        pages = iter([
+            {"data": [1], "meta": {"count": 3}},
+            {"data": [2], "meta": {"count": 3}},
+            {"data": [3], "meta": {"count": 3}},
+        ])
+        used = []
+
+        def fake_get(path, token, params, base=None):
+            used.append(token)
+            return next(pages)
+
+        clock = iter([0, 0, 10, fetch.TOKEN_REFRESH_SECONDS + 1, fetch.TOKEN_REFRESH_SECONDS + 1, 0])
+        with patch.object(fetch, "api_get", side_effect=fake_get), patch.object(
+            fetch.time, "monotonic", side_effect=lambda: next(clock)
+        ):
+            rows = fetch.fetch_all("/package_versions", "old", {}, None, refresh_token=lambda: "new")
+        self.assertEqual(rows, [1, 2, 3])
+        self.assertEqual(used, ["old", "old", "new"])
+
     def test_repository_filter_is_sent_on_packages(self):
         with credential_env(LW_BEARER_TOKEN="tok"):
             with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:

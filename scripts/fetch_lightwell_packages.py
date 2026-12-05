@@ -34,6 +34,7 @@ import json
 import os
 import secrets
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -51,6 +52,10 @@ OFFLINE_TOKEN_CLIENT_ID = "rhsm-api"
 
 # console.redhat.com pages results; grab them in chunks this size when paginating.
 PAGE_SIZE = 100
+
+# Access tokens from Red Hat SSO live about 15 minutes. Long paginated pulls get a
+# fresh one after this many seconds when the caller can mint one.
+TOKEN_REFRESH_SECONDS = 600
 
 # Clearinghouse uploads are rejected above these limits.
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -255,6 +260,7 @@ def fetch_all(
     total_in_meta: bool = True,
     *,
     base: str | None = None,
+    refresh_token=None,
 ) -> list:
     """Fetch results, paginating with limit/offset until exhausted or `limit` is reached.
 
@@ -263,10 +269,17 @@ def fetch_all(
     `data_key` is the response field holding the result list (`data` for the collection
     endpoints, `results` for `/repositories/{uuid}/packages`). `total_in_meta` picks where
     the total count lives: `meta.count` (collections) vs a top-level `total` field.
+
+    `refresh_token`, when given, is called for a new token once the current one is
+    TOKEN_REFRESH_SECONDS old, so pulls of many pages outlive one access token.
     """
     collected: list = []
     offset = 0
+    token_time = time.monotonic()
     while True:
+        if refresh_token is not None and time.monotonic() - token_time >= TOKEN_REFRESH_SECONDS:
+            token = refresh_token()
+            token_time = time.monotonic()
         page_size = PAGE_SIZE
         if limit is not None:
             remaining = limit - len(collected)
@@ -1239,6 +1252,9 @@ def main() -> None:
     args = parser.parse_args()
     token = resolve_token(args)
 
+    def refresh() -> str:
+        return resolve_token(args)
+
     if args.command == "packages":
         filters = {
             "ecosystem": args.ecosystem,
@@ -1249,7 +1265,7 @@ def main() -> None:
             "security_level": args.security_level,
             "demo": "true" if args.demo else None,
         }
-        rows = fetch_all("/packages", token, filters, args.limit)
+        rows = fetch_all("/packages", token, filters, args.limit, refresh_token=refresh)
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
@@ -1265,7 +1281,7 @@ def main() -> None:
             "vulnerable_to_cve_id": args.vulnerable_to_cve,
             "demo": "true" if args.demo else None,
         }
-        rows = fetch_all("/package_versions", token, filters, args.limit)
+        rows = fetch_all("/package_versions", token, filters, args.limit, refresh_token=refresh)
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
@@ -1281,7 +1297,7 @@ def main() -> None:
             "cve_id": args.cve_id,
             "latest_release": "true" if args.latest_release else None,
         }
-        rows = fetch_all("/advisories", token, filters, args.limit)
+        rows = fetch_all("/advisories", token, filters, args.limit, refresh_token=refresh)
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
@@ -1293,7 +1309,7 @@ def main() -> None:
             "content_type": args.content_type,
             "sort_by": args.sort_by,
         }
-        rows = fetch_all("/repositories", token, filters, args.limit)
+        rows = fetch_all("/repositories", token, filters, args.limit, refresh_token=refresh)
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
