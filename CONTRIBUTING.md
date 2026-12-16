@@ -118,3 +118,6 @@ updates. Each baseline's path and method entries define its coverage. Keep
 the schemas referenced by those operations in the baseline. The Lightwell
 spec currently omits `POST /clearinghouse/submissions/create/csv`, so
 compatibility for that command cannot be checked from OpenAPI.
+Maven and npm package-file commands are in the skill ahead of the published
+specs. Leave them out of the baselines until those published operations include
+them.

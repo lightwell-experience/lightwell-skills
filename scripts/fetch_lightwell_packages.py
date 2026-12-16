@@ -251,6 +251,20 @@ def _submission_path(uuid: str, *parts: str) -> str:
     return path
 
 
+def _package_files_path(kind: str, uuid: str, *parts: str, filename: str | None = None) -> str:
+    """Path for one exact release's file list, or one file when `filename` is set."""
+    segments = [_seg(uuid), kind, *(_seg(part) for part in parts), "files"]
+    if filename is not None:
+        segments.append(_seg(filename))
+    return "/repositories/" + "/".join(segments)
+
+
+def download_package_file(path: str, token: str, output: str) -> None:
+    """Download one package file. The caller checks the listing SHA-256 when it is present."""
+    data = api_request(path, token, json_body=False)
+    _write_output(output, data)
+
+
 def fetch_all(
     path: str,
     token: str,
@@ -501,8 +515,8 @@ def print_python_versions_table(body: dict) -> None:
     print(f"\n{len(versions)} version(s).")
 
 
-def print_python_files_table(rows: list) -> None:
-    """Print Python distribution files. Null metadata stays blank."""
+def print_package_files_table(rows: list) -> None:
+    """Print package files. Null metadata stays blank."""
     if not rows:
         print("No files found.")
         return
@@ -1073,6 +1087,35 @@ def main() -> None:
     p_mdet.add_argument("name", help="Maven artifact ID.")
     p_mdet.add_argument("version", help="Maven package version.")
 
+    p_mfiles = sub.add_parser(
+        "maven-files",
+        parents=[common],
+        help="List files for one exact full Maven release.",
+    )
+    p_mfiles.add_argument("uuid", help="Repository UUID.")
+    p_mfiles.add_argument("group", help="Maven group ID.")
+    p_mfiles.add_argument("name", help="Maven artifact ID.")
+    p_mfiles.add_argument(
+        "version",
+        help="Exact full release, including its rebuild suffix.",
+    )
+    p_mfiles.add_argument(
+        "--sort-by",
+        dest="sort_by",
+        help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
+    )
+    p_mdl = sub.add_parser(
+        "maven-download",
+        parents=[common],
+        help="Download one file from an exact full Maven release.",
+    )
+    p_mdl.add_argument("uuid", help="Repository UUID.")
+    p_mdl.add_argument("group", help="Maven group ID.")
+    p_mdl.add_argument("name", help="Maven artifact ID.")
+    p_mdl.add_argument("version", help="Exact full release, including its rebuild suffix.")
+    p_mdl.add_argument("filename", help="Exact inventory filename.")
+    p_mdl.add_argument("--output", required=True, help="Path to write the file.")
+
     p_pvers = sub.add_parser(
         "python-versions", parents=[common], help="List versions of a Python package in a repository."
     )
@@ -1102,6 +1145,19 @@ def main() -> None:
         dest="sort_by",
         help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
     )
+    p_pdl = sub.add_parser(
+        "python-download",
+        parents=[common],
+        help="Download one file from an exact full Python release.",
+    )
+    p_pdl.add_argument("uuid", help="Repository UUID.")
+    p_pdl.add_argument("name", help="Python package normalized name.")
+    p_pdl.add_argument(
+        "version",
+        help="Exact full version, including any Lightwell build suffix such as 3.0.1+rhlw.2.",
+    )
+    p_pdl.add_argument("filename", help="Exact inventory filename.")
+    p_pdl.add_argument("--output", required=True, help="Path to write the file.")
 
     p_nvers = sub.add_parser(
         "npm-versions", parents=[common], help="List versions of a JavaScript package in a repository."
@@ -1123,6 +1179,41 @@ def main() -> None:
     )
     p_ndet.add_argument("name", help="JS package name.")
     p_ndet.add_argument("version", help="JS package upstream version.")
+
+    p_nfiles = sub.add_parser(
+        "npm-files",
+        parents=[common],
+        help="List files for one exact full npm release.",
+    )
+    p_nfiles.add_argument("uuid", help="Repository UUID.")
+    p_nfiles.add_argument(
+        "scope",
+        help="npm scope including @, such as @types. Use - for unscoped packages.",
+    )
+    p_nfiles.add_argument("name", help="Exact npm package name.")
+    p_nfiles.add_argument(
+        "version",
+        help="Exact full release, including its Lightwell suffix.",
+    )
+    p_nfiles.add_argument(
+        "--sort-by",
+        dest="sort_by",
+        help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
+    )
+    p_ndl = sub.add_parser(
+        "npm-download",
+        parents=[common],
+        help="Download one file from an exact full npm release.",
+    )
+    p_ndl.add_argument("uuid", help="Repository UUID.")
+    p_ndl.add_argument(
+        "scope",
+        help="npm scope including @, such as @types. Use - for unscoped packages.",
+    )
+    p_ndl.add_argument("name", help="Exact npm package name.")
+    p_ndl.add_argument("version", help="Exact full release, including its Lightwell suffix.")
+    p_ndl.add_argument("filename", help="Exact inventory filename.")
+    p_ndl.add_argument("--output", required=True, help="Path to write the file.")
 
     sub.add_parser(
         "terms",
@@ -1345,6 +1436,23 @@ def main() -> None:
             print(json.dumps(body, indent=2))
         else:
             print_detail(body)
+    elif args.command == "maven-files":
+        path = _package_files_path("java_packages", args.uuid, args.group, args.name, args.version)
+        rows = fetch_all(path, token, {"sort_by": args.sort_by}, args.limit)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_package_files_table(rows)
+    elif args.command == "maven-download":
+        path = _package_files_path(
+            "java_packages",
+            args.uuid,
+            args.group,
+            args.name,
+            args.version,
+            filename=args.filename,
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "python-versions":
         path = f"/repositories/{_seg(args.uuid)}/python_packages/{_seg(args.name)}"
         body = api_get(path, token, {})
@@ -1371,7 +1479,12 @@ def main() -> None:
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
-            print_python_files_table(rows)
+            print_package_files_table(rows)
+    elif args.command == "python-download":
+        path = _package_files_path(
+            "python_packages", args.uuid, args.name, args.version, filename=args.filename
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "npm-versions":
         path = (
             f"/repositories/{_seg(args.uuid)}/javascript_packages/"
@@ -1392,6 +1505,25 @@ def main() -> None:
             print(json.dumps(body, indent=2))
         else:
             print_detail(body)
+    elif args.command == "npm-files":
+        path = _package_files_path(
+            "javascript_packages", args.uuid, args.scope, args.name, args.version
+        )
+        rows = fetch_all(path, token, {"sort_by": args.sort_by}, args.limit)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_package_files_table(rows)
+    elif args.command == "npm-download":
+        path = _package_files_path(
+            "javascript_packages",
+            args.uuid,
+            args.scope,
+            args.name,
+            args.version,
+            filename=args.filename,
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "terms":
         body = api_get("/terms/required", token, {})
         if args.json:

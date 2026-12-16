@@ -85,7 +85,7 @@ class FetchScriptTest(unittest.TestCase):
         for key in CRED_KEYS:
             env.pop(key, None)
         # Keep the usage line's {command,command} group on one line.
-        env["COLUMNS"] = "320"
+        env["COLUMNS"] = "500"
         top = subprocess.run(
             [sys.executable, str(SCRIPT), "--help"],
             check=False,
@@ -473,6 +473,8 @@ class FetchScriptTest(unittest.TestCase):
                         "3.0.1+rhlw.2",
                         "--sort-by",
                         "filename:desc",
+                        "--limit",
+                        "2",
                     ],
                 ):
                     with redirect_stdout(io.StringIO()):
@@ -482,10 +484,11 @@ class FetchScriptTest(unittest.TestCase):
             "/repositories/repo-uuid/python_packages/lightwell-fixture/3.0.1%2Brhlw.2/files",
         )
         self.assertEqual(fetch_all.call_args.args[2]["sort_by"], "filename:desc")
+        self.assertEqual(fetch_all.call_args.args[3], 2)
 
     def test_python_files_table_leaves_unknown_metadata_blank(self):
         with redirect_stdout(io.StringIO()) as out:
-            fetch.print_python_files_table(
+            fetch.print_package_files_table(
                 [
                     {
                         "filename": "fixture-3.0.1-py3-none-any.whl",
@@ -723,7 +726,9 @@ class FetchScriptTest(unittest.TestCase):
         self.assertEqual(top.returncode, 0, top.stderr)
         match = re.search(r"\{([^}]+)\}", top.stdout)
         self.assertIsNotNone(match, top.stdout)
-        self.assertEqual(match.group(1).split(","), ["create", "get", "packages"])
+        self.assertEqual(
+            match.group(1).split(","), ["create", "get", "packages"]
+        )
         for action in match.group(1).split(","):
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "coverage-reports", action, "--help"],
@@ -808,6 +813,113 @@ class FetchScriptTest(unittest.TestCase):
         self.assertEqual(sent["search"], "spring")
         self.assertEqual(sent["ecosystem"], "maven")
         self.assertEqual(sent["match_status"], "exact,partial")
+
+    def test_package_file_download_reports_a_missing_file(self):
+        err = fetch.urllib.error.HTTPError(
+            url="https://console.redhat.com/api/lightwell/v0.1/files",
+            code=404,
+            msg="Not Found",
+            hdrs=None,
+            fp=io.BytesIO(b'{"errors":[{"title":"Not Found"}]}'),
+        )
+        with patch.object(fetch.urllib.request, "urlopen", side_effect=err):
+            with self.assertRaises(SystemExit) as caught:
+                fetch.download_package_file("/repositories/repo/files/missing.whl", "tok", "out")
+        self.assertIn("404", str(caught.exception))
+
+    def test_package_file_commands_encode_the_exact_release(self):
+        cases = [
+            (
+                [
+                    "maven-files",
+                    "repo-uuid",
+                    "org.example",
+                    "artifact",
+                    "1.2.3.rhlw-00001",
+                    "--sort-by",
+                    "filename:desc",
+                ],
+                "/repositories/repo-uuid/java_packages/org.example/artifact/1.2.3.rhlw-00001/files",
+                "filename:desc",
+            ),
+            (
+                [
+                    "npm-files",
+                    "repo-uuid",
+                    "@types",
+                    "is-odd",
+                    "1.2.3+rhlw.1",
+                ],
+                "/repositories/repo-uuid/javascript_packages/%40types/is-odd/1.2.3%2Brhlw.1/files",
+                None,
+            ),
+        ]
+        for argv, path, sort_by in cases:
+            with self.subTest(command=argv[0]):
+                with credential_env(LW_BEARER_TOKEN="tok"):
+                    with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:
+                        with patch.object(sys, "argv", ["fetch_lightwell_packages.py", *argv]):
+                            with redirect_stdout(io.StringIO()):
+                                fetch.main()
+                self.assertEqual(fetch_all.call_args.args[0], path)
+                self.assertEqual(fetch_all.call_args.args[2]["sort_by"], sort_by)
+
+    def test_package_file_download_writes_the_response_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = str(Path(directory) / "left-pad-1.0.0.tgz")
+            with credential_env(LW_BEARER_TOKEN="tok"):
+                with patch.object(fetch, "api_request", return_value=b"tarball") as api_request:
+                    with patch.object(
+                        sys,
+                        "argv",
+                        [
+                            "fetch_lightwell_packages.py",
+                            "npm-download",
+                            "repo-uuid",
+                            "-",
+                            "left-pad",
+                            "1.0.0",
+                            "left-pad-1.0.0.tgz",
+                            "--output",
+                            output,
+                        ],
+                    ):
+                        with redirect_stdout(io.StringIO()):
+                            fetch.main()
+            self.assertEqual(
+                api_request.call_args.args[0],
+                "/repositories/repo-uuid/javascript_packages/-/left-pad/1.0.0/files/left-pad-1.0.0.tgz",
+            )
+            self.assertFalse(api_request.call_args.kwargs["json_body"])
+            with open(output, "rb") as handle:
+                self.assertEqual(handle.read(), b"tarball")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = str(Path(directory) / "fixture.whl")
+            with credential_env(LW_BEARER_TOKEN="tok"):
+                with patch.object(fetch, "api_request", return_value=b"wheel") as api_request:
+                    with patch.object(
+                        sys,
+                        "argv",
+                        [
+                            "fetch_lightwell_packages.py",
+                            "python-download",
+                            "repo-uuid",
+                            "lightwell-fixture",
+                            "3.0.1+rhlw.2",
+                            "fixture.whl",
+                            "--output",
+                            output,
+                        ],
+                    ):
+                        with redirect_stdout(io.StringIO()):
+                            fetch.main()
+            self.assertEqual(
+                api_request.call_args.args[0],
+                "/repositories/repo-uuid/python_packages/lightwell-fixture/3.0.1%2Brhlw.2/files/fixture.whl",
+            )
+            with open(output, "rb") as handle:
+                self.assertEqual(handle.read(), b"wheel")
 
 
 if __name__ == "__main__":
