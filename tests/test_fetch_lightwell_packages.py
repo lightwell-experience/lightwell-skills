@@ -814,6 +814,96 @@ class FetchScriptTest(unittest.TestCase):
         self.assertEqual(sent["ecosystem"], "maven")
         self.assertEqual(sent["match_status"], "exact,partial")
 
+    def test_remediations_forwards_exact_release_filters(self):
+        with credential_env(LW_BEARER_TOKEN="tok"):
+            with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:
+                with patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "fetch_lightwell_packages.py",
+                        "remediations",
+                        "--ecosystem",
+                        "maven",
+                        "--package-name",
+                        "org.springframework:spring-beans",
+                        "--upstream-version",
+                        "5.3.39",
+                        "--release-version",
+                        "5.3.39.rhlw-00001",
+                        "--cve-id",
+                        "CVE-2022-22965",
+                        "--repository-uuid",
+                        "repo-uuid",
+                        "--demo",
+                    ],
+                ):
+                    with redirect_stdout(io.StringIO()):
+                        fetch.main()
+        self.assertEqual(fetch_all.call_args.args[0], "/remediations")
+        sent = fetch_all.call_args.args[2]
+        self.assertEqual(sent["ecosystem"], "maven")
+        self.assertEqual(sent["package_name"], "org.springframework:spring-beans")
+        self.assertEqual(sent["upstream_version"], "5.3.39")
+        self.assertEqual(sent["release_version"], "5.3.39.rhlw-00001")
+        self.assertEqual(sent["cve_id"], "CVE-2022-22965")
+        self.assertEqual(sent["repository_uuid"], "repo-uuid")
+        self.assertEqual(sent["demo"], "true")
+
+    def test_remediations_keeps_the_npm_name_and_encodes_the_query(self):
+        with credential_env(LW_BEARER_TOKEN="tok"):
+            with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:
+                with patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "fetch_lightwell_packages.py",
+                        "remediations",
+                        "--ecosystem",
+                        "npm",
+                        "--package-name",
+                        "@example/lib",
+                        "--release-version",
+                        "1.0.0+rhlw.2",
+                    ],
+                ):
+                    with redirect_stdout(io.StringIO()):
+                        fetch.main()
+        sent = fetch_all.call_args.args[2]
+        self.assertEqual(sent["ecosystem"], "npm")
+        self.assertEqual(sent["package_name"], "@example/lib")
+        self.assertEqual(sent["release_version"], "1.0.0+rhlw.2")
+        self.assertNotEqual(sent["package_name"], "-")
+
+        captured = {}
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+        def fake_open(req, timeout=None):
+            captured["url"] = req.full_url
+            return Response(b'{"data":[]}')
+
+        with patch.object(fetch.urllib.request, "urlopen", fake_open):
+            fetch.api_get(
+                "/remediations",
+                "tok",
+                {
+                    "ecosystem": "npm",
+                    "package_name": "@example/lib",
+                    "release_version": "1.0.0+rhlw.2",
+                },
+            )
+        query = parse_qs(captured["url"].split("?", 1)[1])
+        self.assertEqual(query["package_name"], ["@example/lib"])
+        self.assertEqual(query["release_version"], ["1.0.0+rhlw.2"])
+        self.assertIn("package_name=%40example%2Flib", captured["url"])
+        self.assertIn("release_version=1.0.0%2Brhlw.2", captured["url"])
+
     def test_package_file_download_reports_a_missing_file(self):
         err = fetch.urllib.error.HTTPError(
             url="https://console.redhat.com/api/lightwell/v0.1/files",
@@ -826,6 +916,38 @@ class FetchScriptTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as caught:
                 fetch.download_package_file("/repositories/repo/files/missing.whl", "tok", "out")
         self.assertIn("404", str(caught.exception))
+
+    def test_remediations_table_keeps_every_advisory_on_the_release(self):
+        with redirect_stdout(io.StringIO()) as out:
+            fetch.print_remediations_table(
+                [
+                    {
+                        "ecosystem": "python",
+                        "package_name": "requests",
+                        "upstream_version": "2.32.0",
+                        "release_version": "2.32.0+rhlw.1",
+                        "repository_uuid": "repo-uuid",
+                        "advisories": [
+                            {
+                                "advisory_id": "LW-1",
+                                "upstream": ["CVE-2024-0001", "CVE-2024-0002"],
+                            }
+                        ],
+                    },
+                    {
+                        "ecosystem": "maven",
+                        "package_name": "org.example:artifact",
+                        "upstream_version": "1.0.0",
+                        "release_version": "1.0.0.rhlw-00001",
+                        "repository_uuid": "repo-uuid",
+                        "advisories": [],
+                    },
+                ]
+            )
+        text = out.getvalue()
+        self.assertIn("LW-1 [CVE-2024-0001,CVE-2024-0002]", text)
+        self.assertIn("org.example:artifact", text)
+        self.assertIn("no advisory is recorded", text)
 
     def test_package_file_commands_encode_the_exact_release(self):
         cases = [

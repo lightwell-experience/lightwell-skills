@@ -35,6 +35,10 @@ Match the baseline number inside `release`, using the encoding for that ecosyste
 
 The later version is the one that sorts higher in that ecosystem: a higher baseline supersedes a lower one, and a plain baseline supersedes `.n` builds of an earlier baseline. Compare the two versions the user named. Do not pass `--latest-release`.
 
+## Advisories recorded on one release
+
+`remediations` lists the advisories stored on one exact Python, Maven, or npm release that is currently mirrored in a remediated or predisclosure repository. Pass `--release-version` as the full build. For npm, `--package-name` is `@scope/name` or the unscoped name. An empty advisory list means nothing is recorded on that release. The comparison below still reads `upstream` from `advisories` whose `fixed_versions` contain each full build.
+
 ## Query the advisories
 
 `--package-version` filters by the upstream version, not the Lightwell build. Pass the upstream version parsed from the build: `5.3.39` for `5.3.39.rhlw-00001`, and `1.2.3` for `1.2.4-rhlw.3`. Two builds of the same upstream share one query.

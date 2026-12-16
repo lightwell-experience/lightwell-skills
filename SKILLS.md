@@ -6,7 +6,7 @@ is the catalog. When you add or rename a skill, update the table below in the sa
 | Skill | Type | User-invocable | Description |
 |-------|------|:--------------:|-------------|
 | [explain-version](.claude/skills/explain-version/SKILL.md) | Technique | ✓ | Read a Lightwell version string: which stream it belongs to, which upstream version it patches, and which CVEs that build lists. |
-| [network-api](.claude/skills/network-api/SKILL.md) | Reference | ✓ | Look up Lightwell packages, versions, Maven, Python, and npm files, advisories, terms, clearinghouse submissions, and coverage reports from the Lightwell Network API. |
+| [network-api](.claude/skills/network-api/SKILL.md) | Reference | ✓ | Look up Lightwell packages, versions, remediations, Maven, Python, and npm files, advisories, terms, clearinghouse submissions, and coverage reports from the Lightwell Network API. |
 | [pin-builds](.claude/skills/pin-builds/SKILL.md) | Technique | ✓ | List the Lightwell baselines and predisclosure builds that patch one pinned package version, with the CVEs on each. |
 | [remediation-changelog](.claude/skills/remediation-changelog/SKILL.md) | Technique | ✓ | Compare two Lightwell versions of one package and list which CVEs the later release adds. |
 | [stream-repositories](.claude/skills/stream-repositories/SKILL.md) | Technique | ✓ | List Lightwell repositories by validated, remediated, and predisclosure, and state what each stream promises. |

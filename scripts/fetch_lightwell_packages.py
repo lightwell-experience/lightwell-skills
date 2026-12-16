@@ -542,6 +542,36 @@ def print_package_files_table(rows: list) -> None:
     print(f"\n{len(rows)} file(s).")
 
 
+def print_remediations_table(rows: list) -> None:
+    """Print exact releases and the advisories recorded on each one."""
+    if not rows:
+        print("No remediations found.")
+        return
+    header = ["ECOSYSTEM", "PACKAGE", "UPSTREAM", "RELEASE", "REPOSITORY", "ADVISORIES"]
+    lines = ["\t".join(header)]
+    for row in rows:
+        advisories = []
+        for item in row.get("advisories") or []:
+            advisory_id = str(item.get("advisory_id") or "")
+            upstream = ",".join(str(cve) for cve in (item.get("upstream") or []))
+            advisories.append(f"{advisory_id} [{upstream}]" if upstream else advisory_id)
+        lines.append(
+            "\t".join(
+                [
+                    str(row.get("ecosystem", "")),
+                    str(row.get("package_name", "")),
+                    str(row.get("upstream_version", "")),
+                    str(row.get("release_version", "")),
+                    str(row.get("repository_uuid", "")),
+                    "; ".join(advisories),
+                ]
+            )
+        )
+    print("\n".join(lines))
+    print(f"\n{len(rows)} release(s).")
+    print("An empty ADVISORIES cell means no advisory is recorded for that release.")
+
+
 def print_terms(body: dict) -> None:
     """Print the terms-required check."""
     if body.get("required"):
@@ -1052,6 +1082,47 @@ def main() -> None:
         help="Only advisories from the highest rebuild (needs --package-name/--package-version).",
     )
 
+    p_rem = sub.add_parser(
+        "remediations",
+        parents=[common],
+        help="List exact remediated or predisclosure releases and their recorded advisories.",
+    )
+    p_rem.add_argument("--repository-uuid", dest="repository_uuid", help="Repository UUID.")
+    p_rem.add_argument(
+        "--ecosystem",
+        choices=["python", "maven", "npm"],
+        help="python (the server default), maven, or npm.",
+    )
+    p_rem.add_argument(
+        "--package-name",
+        dest="package_name",
+        help="Exact package name. Python names are PEP 503 normalized. "
+        "Maven names are case-sensitive groupId:artifactId. "
+        "npm names are case-sensitive @scope/name, or the unscoped name. "
+        "The - scope from npm-files is not part of this name.",
+    )
+    p_rem.add_argument(
+        "--upstream-version",
+        dest="upstream_version",
+        help="Exact upstream version.",
+    )
+    p_rem.add_argument(
+        "--release-version",
+        dest="release_version",
+        help="Exact full release, including the Lightwell suffix.",
+    )
+    p_rem.add_argument(
+        "--cve-id",
+        dest="cve_id",
+        help="Select releases whose recorded advisories contain this exact CVE id. "
+        "Each selected release still includes all of its advisories.",
+    )
+    p_rem.add_argument(
+        "--demo",
+        action="store_true",
+        help="Return demo repositories instead of production ones.",
+    )
+
     p_repo = sub.add_parser("repositories", parents=[common], help="List Lightwell repositories.")
     p_repo.add_argument("--search", help="Search term to filter by name or URL.")
     p_repo.add_argument("--name", help="Filter by repository name.")
@@ -1393,6 +1464,21 @@ def main() -> None:
             print(json.dumps(rows, indent=2))
         else:
             print_advisories_table(rows)
+    elif args.command == "remediations":
+        filters = {
+            "repository_uuid": args.repository_uuid,
+            "ecosystem": args.ecosystem,
+            "package_name": args.package_name,
+            "upstream_version": args.upstream_version,
+            "release_version": args.release_version,
+            "cve_id": args.cve_id,
+            "demo": "true" if args.demo else None,
+        }
+        rows = fetch_all("/remediations", token, filters, args.limit, refresh_token=refresh)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_remediations_table(rows)
     elif args.command == "repositories":
         filters = {
             "search": args.search,

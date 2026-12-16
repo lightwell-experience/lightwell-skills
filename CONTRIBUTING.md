@@ -121,3 +121,6 @@ compatibility for that command cannot be checked from OpenAPI.
 Maven and npm package-file commands are in the skill ahead of the published
 specs. Leave them out of the baselines until those published operations include
 them.
+The `maven` and `npm` filters on `GET /remediations` are also ahead of the
+published spec. The baseline's `GET /remediations` operation matches the
+published `python` filter.
