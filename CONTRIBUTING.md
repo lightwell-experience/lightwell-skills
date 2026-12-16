@@ -118,9 +118,8 @@ updates. Each baseline's path and method entries define its coverage. Keep
 the schemas referenced by those operations in the baseline. The Lightwell
 spec currently omits `POST /clearinghouse/submissions/create/csv`, so
 compatibility for that command cannot be checked from OpenAPI.
-Maven and npm package-file commands are in the skill ahead of the published
-specs. Leave them out of the baselines until those published operations include
-them.
-The `maven` and `npm` filters on `GET /remediations` are also ahead of the
-published spec. The baseline's `GET /remediations` operation matches the
-published `python` filter.
+Maven and npm package-file commands, coverage-report list and delete, and the
+`maven` and `npm` filters on `GET /remediations` are in the skill ahead of the
+published specs. Leave them out of the baselines until those published
+operations include them. The baseline's `GET /remediations` operation matches
+the published `python` filter.

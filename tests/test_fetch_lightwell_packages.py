@@ -727,7 +727,7 @@ class FetchScriptTest(unittest.TestCase):
         match = re.search(r"\{([^}]+)\}", top.stdout)
         self.assertIsNotNone(match, top.stdout)
         self.assertEqual(
-            match.group(1).split(","), ["create", "get", "packages"]
+            match.group(1).split(","), ["list", "create", "get", "delete", "packages"]
         )
         for action in match.group(1).split(","):
             result = subprocess.run(
@@ -813,6 +813,7 @@ class FetchScriptTest(unittest.TestCase):
         self.assertEqual(sent["search"], "spring")
         self.assertEqual(sent["ecosystem"], "maven")
         self.assertEqual(sent["match_status"], "exact,partial")
+        self.assertIsNone(sent["cve_severities"])
 
     def test_remediations_forwards_exact_release_filters(self):
         with credential_env(LW_BEARER_TOKEN="tok"):
@@ -1042,6 +1043,52 @@ class FetchScriptTest(unittest.TestCase):
             )
             with open(output, "rb") as handle:
                 self.assertEqual(handle.read(), b"wheel")
+
+    def test_coverage_report_list_and_delete_use_the_content_sources_api(self):
+        with credential_env(LW_BEARER_TOKEN="tok"):
+            with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:
+                with patch.object(
+                    sys,
+                    "argv",
+                    ["fetch_lightwell_packages.py", "coverage-reports", "list"],
+                ):
+                    with redirect_stdout(io.StringIO()):
+                        fetch.main()
+        self.assertEqual(fetch_all.call_args.args[0], "/coverage_reports/")
+        self.assertEqual(fetch_all.call_args.kwargs["base"], fetch.COVERAGE_API_BASE)
+
+        with credential_env(LW_BEARER_TOKEN="tok"):
+            with patch.object(fetch, "api_request", return_value={}) as api_request:
+                with patch.object(
+                    sys,
+                    "argv",
+                    ["fetch_lightwell_packages.py", "coverage-reports", "delete", "report-1"],
+                ):
+                    with redirect_stdout(io.StringIO()) as out:
+                        fetch.main()
+        self.assertEqual(api_request.call_args.args[0], "/coverage_reports/report-1")
+        self.assertEqual(api_request.call_args.kwargs["method"], "DELETE")
+        self.assertEqual(api_request.call_args.kwargs["base"], fetch.COVERAGE_API_BASE)
+        self.assertIn("Deleted coverage report report-1.", out.getvalue())
+
+    def test_coverage_packages_forward_cve_severities(self):
+        with credential_env(LW_BEARER_TOKEN="tok"):
+            with patch.object(fetch, "fetch_all", return_value=[]) as fetch_all:
+                with patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "fetch_lightwell_packages.py",
+                        "coverage-reports",
+                        "packages",
+                        "report-1",
+                        "--cve-severities",
+                        "critical,important",
+                    ],
+                ):
+                    with redirect_stdout(io.StringIO()):
+                        fetch.main()
+        self.assertEqual(fetch_all.call_args.args[2]["cve_severities"], "critical,important")
 
 
 if __name__ == "__main__":

@@ -715,6 +715,28 @@ def print_coverage_report(body: dict) -> None:
             )
 
 
+def print_coverage_reports_table(rows: list) -> None:
+    if not rows:
+        print("No coverage reports found.")
+        return
+    header = ["UUID", "STATUS", "FORMAT", "TOTAL", "CREATED"]
+    lines = ["\t".join(header)]
+    for row in rows:
+        lines.append(
+            "\t".join(
+                [
+                    str(row.get("uuid", "")),
+                    str(row.get("status", "")),
+                    str(row.get("input_format", "")),
+                    str(row.get("total", "")),
+                    str(row.get("created_at", "")),
+                ]
+            )
+        )
+    print("\n".join(lines))
+    print(f"\n{len(rows)} report(s).")
+
+
 def print_coverage_packages_table(rows: list) -> None:
     if not rows:
         print("No packages found.")
@@ -916,6 +938,13 @@ def handle_coverage_reports(args, token: str) -> None:
     service moves them onto the Lightwell API.
     """
     action = args.coverage_action
+    if action == "list":
+        rows = fetch_all("/coverage_reports/", token, {}, args.limit, base=COVERAGE_API_BASE)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_coverage_reports_table(rows)
+        return
     if action == "create":
         filename, data = _read_upload(args.file, MAX_COVERAGE_UPLOAD_BYTES)
         fields = []
@@ -941,6 +970,15 @@ def handle_coverage_reports(args, token: str) -> None:
         )
         _show_coverage_report(body, args.json)
         return
+    if action == "delete":
+        api_request(
+            f"/coverage_reports/{_seg(args.uuid)}",
+            token,
+            method="DELETE",
+            base=COVERAGE_API_BASE,
+        )
+        print(f"Deleted coverage report {args.uuid}.")
+        return
     if action == "packages":
         rows = fetch_all(
             f"/coverage_reports/{_seg(args.uuid)}/packages",
@@ -949,6 +987,7 @@ def handle_coverage_reports(args, token: str) -> None:
                 "search": args.search,
                 "ecosystem": args.ecosystem,
                 "match_status": args.match_status,
+                "cve_severities": args.cve_severities,
             },
             args.limit,
             base=COVERAGE_API_BASE,
@@ -1371,9 +1410,12 @@ def main() -> None:
 
     p_cov = sub.add_parser(
         "coverage-reports",
-        help="Create and read Lightwell coverage reports.",
+        help="Create, list, read, and delete Lightwell coverage reports.",
     )
     coverage_actions = p_cov.add_subparsers(dest="coverage_action", required=True)
+    coverage_actions.add_parser(
+        "list", parents=[common], help="List coverage reports, newest first."
+    )
     p_cov_create = coverage_actions.add_parser(
         "create",
         parents=[common],
@@ -1388,12 +1430,16 @@ def main() -> None:
         "--catalog-source",
         dest="catalog_source",
         choices=["pulp", "db"],
-        help="Catalog used for analysis. Defaults to pulp when omitted.",
+        help="Catalog used for analysis. Defaults to db when omitted. Also accepts pulp.",
     )
     p_cov_get = coverage_actions.add_parser(
         "get", parents=[common], help="Get one coverage report."
     )
     p_cov_get.add_argument("uuid", help="Coverage report UUID.")
+    p_cov_del = coverage_actions.add_parser(
+        "delete", parents=[common], help="Delete a coverage report."
+    )
+    p_cov_del.add_argument("uuid", help="Coverage report UUID.")
     p_cov_pkgs = coverage_actions.add_parser(
         "packages",
         parents=[common],
@@ -1409,6 +1455,11 @@ def main() -> None:
         "--match-status",
         dest="match_status",
         help="Comma-separated match statuses: exact, partial, none.",
+    )
+    p_cov_pkgs.add_argument(
+        "--cve-severities",
+        dest="cve_severities",
+        help="Comma-separated CVE severities: critical, important, moderate, low.",
     )
 
     args = parser.parse_args()

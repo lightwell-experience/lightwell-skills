@@ -14,7 +14,7 @@ Access requires a Red Hat identity that belongs to a group granting the **Reposi
 
 - **API base:** `https://console.redhat.com/api/lightwell/v0.1`
 - **Coverage reports base:** `https://console.redhat.com/api/content-sources/v1.0` until those routes move onto the Lightwell path. The paths stay `/coverage_reports/`.
-- **Endpoints used:** `GET /packages`, `GET /package_versions`, `GET /advisories`, `GET /remediations`, `GET /repositories`, `GET /repositories/{uuid}/packages`, `GET /repositories/{uuid}/java_packages/{group}/{name}[/{version}]`, `GET /repositories/{uuid}/java_packages/{group}/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/python_packages/{name}[/{version}]`, `GET /repositories/{uuid}/python_packages/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}[/{version}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files[/{filename}]`, `GET /terms/required`, the `/clearinghouse/submissions` operations (list, get, create, CSV create, files, packages, submit, process, download, archive), and `POST /coverage_reports/`, `GET /coverage_reports/{uuid}`, `GET /coverage_reports/{uuid}/packages`
+- **Endpoints used:** `GET /packages`, `GET /package_versions`, `GET /advisories`, `GET /remediations`, `GET /repositories`, `GET /repositories/{uuid}/packages`, `GET /repositories/{uuid}/java_packages/{group}/{name}[/{version}]`, `GET /repositories/{uuid}/java_packages/{group}/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/python_packages/{name}[/{version}]`, `GET /repositories/{uuid}/python_packages/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}[/{version}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files[/{filename}]`, `GET /terms/required`, the `/clearinghouse/submissions` operations (list, get, create, CSV create, files, packages, submit, process, download, archive), and `GET /coverage_reports/`, `POST /coverage_reports/`, `GET /coverage_reports/{uuid}`, `DELETE /coverage_reports/{uuid}`, `GET /coverage_reports/{uuid}/packages`
 
 ### API spec
 
@@ -245,21 +245,23 @@ python3 scripts/fetch_lightwell_packages.py submissions archive <uuid> --output 
 
 ### `coverage-reports` — manifest coverage
 
-These calls use the content-sources base above and require the **Lightwell Lens** feature. They can return **428** until terms are accepted. A manifest can be at most 15 MiB. `catalog_source` defaults to `pulp`. Package rows are available once analysis has completed. The `CVES` column is `critical/important/moderate/low`.
+These calls use the content-sources base above and require the **Lightwell Lens** feature. They can return **428** until terms are accepted. A manifest can be at most 15 MiB. `catalog_source` defaults to `db`. Package rows are available once analysis has completed. The `CVES` column is `critical/important/moderate/low`. `list` returns the caller's reports, newest first. An organization administrator sees the organization's reports. `delete` uses that same visibility and returns **404** when the report is not visible.
 
 ```bash
+python3 scripts/fetch_lightwell_packages.py coverage-reports list [--limit N] [--json]
 python3 scripts/fetch_lightwell_packages.py coverage-reports create \
-    --file <manifest> [--catalog-source pulp|db] [--json]
+    --file <manifest> [--catalog-source db|pulp] [--json]
 python3 scripts/fetch_lightwell_packages.py coverage-reports get <uuid> [--json]
+python3 scripts/fetch_lightwell_packages.py coverage-reports delete <uuid>
 python3 scripts/fetch_lightwell_packages.py coverage-reports packages <uuid> \
     [--search <name>] [--ecosystem <list>] [--match-status exact,partial,none] \
-    [--limit N] [--json]
+    [--cve-severities critical,important,moderate,low] [--limit N] [--json]
 ```
 
 ## Steps
 
 1. **Confirm credentials exist.** The script needs one of `LW_BEARER_TOKEN`/`--token`, `LW_OFFLINE_TOKEN`/`--offline-token`, or `LW_CLIENT_ID` + `LW_CLIENT_SECRET`/`--client-id` + `--client-secret` (the legacy `CONSOLE_*` names also work). If none is set, walk the user through the one-time setup above — service account by default, or the user-account path if they prefer it.
-2. **Choose the command and filters** from the user's request — `packages` for the cross-repo package view, `package-versions` for specific versions or CVE resolves/vulnerable filtering, `advisories` for security advisories (severity/CVE filtering), `remediations` for the advisories recorded on one exact Python, Maven, or npm release, `repositories` to list repos, the `repo-packages` / `maven-*` / `python-*` / `npm-*` commands to drill into a single repository by UUID, including `*-files` and `*-download` for one exact release, `terms` to check whether terms acceptance is required, `submissions` for clearinghouse submissions, and `coverage-reports` to upload a manifest and read its coverage. When the user asks whether a `CVE-` or `LW-` id is fixed in Lightwell, follow [triage-cve](../triage-cve/SKILL.md) instead of picking a single filter. When the user asks what changed between two Lightwell versions of a package, follow [remediation-changelog](../remediation-changelog/SKILL.md). When the user asks what a version string means, follow [explain-version](../explain-version/SKILL.md). When the user asks which builds patch a pinned version, follow [pin-builds](../pin-builds/SKILL.md). When the user asks which repository to configure for a stream, follow [stream-repositories](../stream-repositories/SKILL.md).
+2. **Choose the command and filters** from the user's request — `packages` for the cross-repo package view, `package-versions` for specific versions or CVE resolves/vulnerable filtering, `advisories` for security advisories (severity/CVE filtering), `remediations` for the advisories recorded on one exact Python, Maven, or npm release, `repositories` to list repos, the `repo-packages` / `maven-*` / `python-*` / `npm-*` commands to drill into a single repository by UUID, including `*-files` and `*-download` for one exact release, `terms` to check whether terms acceptance is required, `submissions` for clearinghouse submissions, and `coverage-reports` to upload a manifest, list reports, and read coverage. When the user asks whether a `CVE-` or `LW-` id is fixed in Lightwell, follow [triage-cve](../triage-cve/SKILL.md) instead of picking a single filter. When the user asks what changed between two Lightwell versions of a package, follow [remediation-changelog](../remediation-changelog/SKILL.md). When the user asks what a version string means, follow [explain-version](../explain-version/SKILL.md). When the user asks which builds patch a pinned version, follow [pin-builds](../pin-builds/SKILL.md). When the user asks which repository to configure for a stream, follow [stream-repositories](../stream-repositories/SKILL.md).
 3. **Run the script.** It exchanges credentials for a token, paginates (`limit`/`offset`) automatically, and prints a table (or raw JSON with `--json`).
 4. **Present results** and offer follow-ups — narrow by ecosystem/name, switch security level, drill into `package-versions`, or emit `--json` for further processing.
 
