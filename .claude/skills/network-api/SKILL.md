@@ -1,6 +1,6 @@
 ---
 name: network-api
-description: Use when asked to look up, fetch, query, or list Lightwell validated, remediated, or predisclosure packages, package versions, Python package files, advisories, terms, clearinghouse submissions, or coverage reports from the console.redhat.com Lightwell Network API.
+description: Use when asked to look up, fetch, query, or list Lightwell validated, remediated, or predisclosure packages, package versions, remediations, Maven, Python, or npm package files, advisories, terms, clearinghouse submissions, or coverage reports from the console.redhat.com Lightwell Network API.
 user-invocable: true
 ---
 
@@ -14,7 +14,7 @@ Access requires a Red Hat identity that belongs to a group granting the **Reposi
 
 - **API base:** `https://console.redhat.com/api/lightwell/v0.1`
 - **Coverage reports base:** `https://console.redhat.com/api/content-sources/v1.0` until those routes move onto the Lightwell path. The paths stay `/coverage_reports/`.
-- **Endpoints used:** `GET /packages`, `GET /package_versions`, `GET /advisories`, `GET /repositories`, `GET /repositories/{uuid}/packages`, `GET /repositories/{uuid}/java_packages/{group}/{name}[/{version}]`, `GET /repositories/{uuid}/python_packages/{name}[/{version}]`, `GET /repositories/{uuid}/python_packages/{name}/{version}/files`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}[/{version}]`, `GET /terms/required`, the `/clearinghouse/submissions` operations (list, get, create, CSV create, files, packages, submit, process, download, archive), and `POST /coverage_reports/`, `GET /coverage_reports/{uuid}`, `GET /coverage_reports/{uuid}/packages`
+- **Endpoints used:** `GET /packages`, `GET /package_versions`, `GET /advisories`, `GET /remediations`, `GET /repositories`, `GET /repositories/{uuid}/packages`, `GET /repositories/{uuid}/java_packages/{group}/{name}[/{version}]`, `GET /repositories/{uuid}/java_packages/{group}/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/python_packages/{name}[/{version}]`, `GET /repositories/{uuid}/python_packages/{name}/{version}/files[/{filename}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}[/{version}]`, `GET /repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files[/{filename}]`, `GET /terms/required`, the `/clearinghouse/submissions` operations (list, get, create, CSV create, files, packages, submit, process, download, archive), and `GET /coverage_reports/`, `POST /coverage_reports/`, `GET /coverage_reports/{uuid}`, `DELETE /coverage_reports/{uuid}`, `GET /coverage_reports/{uuid}/packages`
 
 ### API spec
 
@@ -143,6 +143,19 @@ python3 scripts/fetch_lightwell_packages.py advisories \
 
 `--advisory-id` is an exact advisory id. `--name` is deprecated: it is a substring match on the advisory id or upstream ids. `--package-name` is exact. For Maven it is `group:artifact`, such as `org.springframework:spring-beans`. The artifact alone (`spring-beans`, `jsoup`) matches no advisories. `--package-version` is the upstream version, exact. A Lightwell build such as `5.3.39.rhlw-00001` or `1.2.3+rhlw.1` is not a value for that filter. Those builds are listed on each advisory in `fixed_versions`. On a package-version row, `version` is the upstream version and `release` is the Lightwell suffix. Join them before comparing to `fixed_versions`: Java `5.3.39` and `rhlw-00001` make `5.3.39.rhlw-00001` (`1.2.5.Final` and `rhlw-00001` make `1.2.5.Final-rhlw-00001`); Python `1.2.3` and `rhlw.1` make `1.2.3+rhlw.1` (`1.0+upstream.1` and `rhlw.1` make `1.0+upstream.1.rhlw.1`); npm `1.2.3` and `rhlw.3` make `1.2.4-rhlw.3`. An empty `release` is the upstream version itself. `--latest-release` returns only advisories from the highest Lightwell rebuild (baseline → novel → hotfix) of the package/version, and requires `--package-name` and `--package-version`.
 
+### `remediations` — advisories recorded on one exact release
+
+```bash
+python3 scripts/fetch_lightwell_packages.py remediations \
+    [--ecosystem python|maven|npm] [--package-name <exact>] \
+    [--upstream-version <exact>] [--release-version <exact>] \
+    [--repository-uuid <uuid>] [--cve-id CVE-YYYY-NNNN] [--demo] [--limit N] [--json]
+```
+
+This lists exact releases that are currently mirrored in remediated or predisclosure repositories, with the advisories recorded on each release. Results are ordered by repository UUID, package name, and full release. Omitting `--ecosystem` uses the server default, `python`. Pass the full Lightwell release as `--release-version`, such as `5.3.39.rhlw-00001`, `2.32.0+rhlw.1`, or `1.0.0+rhlw.2`. `--upstream-version` is the upstream version alone and does not select that release. `--cve-id` selects releases that have an advisory containing that exact CVE id, and each selected release still includes all of its recorded advisories. An empty advisory list means no association is recorded for that release. Read that as missing data. A recorded association applies only to that release. Validated repositories are absent from this list.
+
+Python package names are PEP 503 normalized. Maven names are case-sensitive `groupId:artifactId`. npm names are case-sensitive `@scope/name`, or the bare name for an unscoped package (`left-pad`). The `-` scope used by `npm-files` is not part of a remediation package name. The script encodes the query, including `@` as `%40`, `/` as `%2F`, and `+` as `%2B`.
+
 ### `repositories` — list Lightwell repositories
 
 ```bash
@@ -179,11 +192,25 @@ python3 scripts/fetch_lightwell_packages.py python-files <uuid> <name> <version>
 python3 scripts/fetch_lightwell_packages.py npm-versions <uuid> <scope> <name> [--json]
 # Metadata for one JavaScript version
 python3 scripts/fetch_lightwell_packages.py npm-detail <uuid> <scope> <name> <version> [--json]
+
+# Files for one exact full release, then one selected file.
+python3 scripts/fetch_lightwell_packages.py maven-files <uuid> <group> <name> <version> \
+    [--sort-by filename|filename:asc|filename:desc] [--limit N] [--json]
+python3 scripts/fetch_lightwell_packages.py maven-download <uuid> <group> <name> <version> <filename> \
+    --output <path>
+python3 scripts/fetch_lightwell_packages.py python-download <uuid> <name> <version> <filename> \
+    --output <path>
+python3 scripts/fetch_lightwell_packages.py npm-files <uuid> <scope> <name> <version> \
+    [--sort-by filename|filename:asc|filename:desc] [--limit N] [--json]
+python3 scripts/fetch_lightwell_packages.py npm-download <uuid> <scope> <name> <version> <filename> \
+    --output <path>
 ```
 
-Get the `<uuid>` from the `repositories` command. The version and detail endpoints are single-fetch (not paginated). `python-files` is paginated.
+Get the `<uuid>` from the `repositories` command. The version and detail endpoints are single-fetch (not paginated). The file lists are paginated.
 
-`python-files` lists the wheels and source archives for one exact full version, including any Lightwell build suffix such as `3.0.1+rhlw.2`. The script encodes `+` in the path. `--sort-by` orders by filename and defaults to ascending. Each row has the filename, category (`package` or `unknown`), package type, size in bytes, and SHA-256. A missing size, type, or digest is blank. The list does not include download URLs or security artifacts. An unknown release returns **404**.
+`python-files`, `maven-files`, and `npm-files` list the files for one exact full release, including any Lightwell build suffix such as `3.0.1+rhlw.2` or `5.3.39.rhlw-00001`. The route selects that release only. The script encodes each path segment once, including `+` as `%2B` and `@` as `%40`. `--sort-by` orders by filename and defaults to ascending. Each row has the filename, category (`package` or `unknown`), package type, size in bytes, and SHA-256. A missing size, type, or digest is blank. The list does not include download URLs. Use the matching download command and the filename from the list. A download returns the file bytes. A 200 status does not by itself prove the transfer finished; when the listing has a SHA-256, verify the written file against it. Range and resume requests still receive the full file. An unknown release or filename returns **404**. A filename that contains a separator, a control character, `.`, or `..` returns **400**.
+
+Python rows are wheels and source archives. Maven rows are the discovered artifact files. Extensions `jar`, `pom`, `war`, `ear`, `aar`, `zip`, and `tar.gz` are `package`; other discovered names stay `unknown` and can still be downloaded. npm rows use the stored tarball name. Extensions `tgz` and `tar.gz` are `package`. npm SHA-1 and SHA-512 values are not reported as SHA-256. Registry metadata and separately stored security artifacts are not in these lists. For npm, `<scope>` includes `@` for a scoped package and is `-` for an unscoped package.
 
 ### `terms` — check whether Lightwell terms must be accepted
 
@@ -218,21 +245,23 @@ python3 scripts/fetch_lightwell_packages.py submissions archive <uuid> --output 
 
 ### `coverage-reports` — manifest coverage
 
-These calls use the content-sources base above and require the **Lightwell Lens** feature. They can return **428** until terms are accepted. A manifest can be at most 15 MiB. `catalog_source` defaults to `pulp`. Package rows are available once analysis has completed. The `CVES` column is `critical/important/moderate/low`.
+These calls use the content-sources base above and require the **Lightwell Lens** feature. They can return **428** until terms are accepted. A manifest can be at most 15 MiB. `catalog_source` defaults to `db`. Package rows are available once analysis has completed. The `CVES` column is `critical/important/moderate/low`. `list` returns the caller's reports, newest first. An organization administrator sees the organization's reports. `delete` uses that same visibility and returns **404** when the report is not visible.
 
 ```bash
+python3 scripts/fetch_lightwell_packages.py coverage-reports list [--limit N] [--json]
 python3 scripts/fetch_lightwell_packages.py coverage-reports create \
-    --file <manifest> [--catalog-source pulp|db] [--json]
+    --file <manifest> [--catalog-source db|pulp] [--json]
 python3 scripts/fetch_lightwell_packages.py coverage-reports get <uuid> [--json]
+python3 scripts/fetch_lightwell_packages.py coverage-reports delete <uuid>
 python3 scripts/fetch_lightwell_packages.py coverage-reports packages <uuid> \
     [--search <name>] [--ecosystem <list>] [--match-status exact,partial,none] \
-    [--limit N] [--json]
+    [--cve-severities critical,important,moderate,low] [--limit N] [--json]
 ```
 
 ## Steps
 
 1. **Confirm credentials exist.** The script needs one of `LW_BEARER_TOKEN`/`--token`, `LW_OFFLINE_TOKEN`/`--offline-token`, or `LW_CLIENT_ID` + `LW_CLIENT_SECRET`/`--client-id` + `--client-secret` (the legacy `CONSOLE_*` names also work). If none is set, walk the user through the one-time setup above — service account by default, or the user-account path if they prefer it.
-2. **Choose the command and filters** from the user's request — `packages` for the cross-repo package view, `package-versions` for specific versions or CVE resolves/vulnerable filtering, `advisories` for security advisories (severity/CVE filtering), `repositories` to list repos, the `repo-packages` / `maven-*` / `python-*` / `npm-*` commands to drill into a single repository by UUID, `terms` to check whether terms acceptance is required, `submissions` for clearinghouse submissions, and `coverage-reports` to upload a manifest and read its coverage. When the user asks whether a `CVE-` or `LW-` id is fixed in Lightwell, follow [triage-cve](../triage-cve/SKILL.md) instead of picking a single filter. When the user asks what changed between two Lightwell versions of a package, follow [remediation-changelog](../remediation-changelog/SKILL.md). When the user asks what a version string means, follow [explain-version](../explain-version/SKILL.md). When the user asks which builds patch a pinned version, follow [pin-builds](../pin-builds/SKILL.md). When the user asks which repository to configure for a stream, follow [stream-repositories](../stream-repositories/SKILL.md).
+2. **Choose the command and filters** from the user's request — `packages` for the cross-repo package view, `package-versions` for specific versions or CVE resolves/vulnerable filtering, `advisories` for security advisories (severity/CVE filtering), `remediations` for the advisories recorded on one exact Python, Maven, or npm release, `repositories` to list repos, the `repo-packages` / `maven-*` / `python-*` / `npm-*` commands to drill into a single repository by UUID, including `*-files` and `*-download` for one exact release, `terms` to check whether terms acceptance is required, `submissions` for clearinghouse submissions, and `coverage-reports` to upload a manifest, list reports, and read coverage. When the user asks whether a `CVE-` or `LW-` id is fixed in Lightwell, follow [triage-cve](../triage-cve/SKILL.md) instead of picking a single filter. When the user asks what changed between two Lightwell versions of a package, follow [remediation-changelog](../remediation-changelog/SKILL.md). When the user asks what a version string means, follow [explain-version](../explain-version/SKILL.md). When the user asks which builds patch a pinned version, follow [pin-builds](../pin-builds/SKILL.md). When the user asks which repository to configure for a stream, follow [stream-repositories](../stream-repositories/SKILL.md).
 3. **Run the script.** It exchanges credentials for a token, paginates (`limit`/`offset`) automatically, and prints a table (or raw JSON with `--json`).
 4. **Present results** and offer follow-ups — narrow by ecosystem/name, switch security level, drill into `package-versions`, or emit `--json` for further processing.
 
@@ -266,6 +295,18 @@ python3 scripts/fetch_lightwell_packages.py npm-versions <uuid> - left-pad
 
 # Files for one exact Python release, including its build suffix
 python3 scripts/fetch_lightwell_packages.py python-files <uuid> lightwell-fixture 3.0.1+rhlw.2
+
+# Advisories recorded on one exact Maven release, then one exact npm release
+python3 scripts/fetch_lightwell_packages.py remediations \
+    --ecosystem maven --package-name org.springframework:spring-beans \
+    --release-version 5.3.39.rhlw-00001
+python3 scripts/fetch_lightwell_packages.py remediations \
+    --ecosystem npm --package-name @example/lib \
+    --release-version '1.0.0+rhlw.2'
+
+# Files for one exact npm release, then one tarball
+python3 scripts/fetch_lightwell_packages.py npm-files <uuid> @types is-odd 1.2.4-rhlw.1
+python3 scripts/fetch_lightwell_packages.py npm-download <uuid> - left-pad 1.0.0 left-pad-1.0.0.tgz --output left-pad-1.0.0.tgz
 ```
 
 ## Filter reference
@@ -283,7 +324,9 @@ python3 scripts/fetch_lightwell_packages.py python-files <uuid> lightwell-fixtur
 | `--vulnerable-to-cve` | | ✓ | Versions still vulnerable to this CVE. Also sent as `vulnerable_to_cve_id`. |
 | `--limit` | ✓ | ✓ | Caps total results (default: all, paginated) |
 
-`packages --sort-by` accepts those fields. `repo-packages --sort-by` accepts `name` (default asc) and `last_updated` (default desc), with the same `:asc` or `:desc` suffix.
+`packages --sort-by` accepts those fields. `repo-packages --sort-by` accepts `name` (default asc) and `last_updated` (default desc), with the same `:asc` or `:desc` suffix. `maven-files`, `python-files`, and `npm-files` accept `filename`, `filename:asc`, and `filename:desc`.
+
+`remediations` filters are exact. `--ecosystem` is `python`, `maven`, or `npm`. `--package-name` is the normalized Python name, Maven `groupId:artifactId`, or npm `@scope/name` or unscoped name. `--upstream-version` is the upstream version. `--release-version` is the full release. `--cve-id` selects releases and keeps every advisory recorded on them.
 
 The OpenAPI spec documents `security_level` as `validated, remediated`; `predisclosure` is also a valid level. Group/repository permissions do not control predisclosure access — it is gated separately by the **entitlement on the account**, so an account without the predisclosure entitlement will see no predisclosure data even with full repository access.
 

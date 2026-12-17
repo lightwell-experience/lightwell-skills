@@ -251,6 +251,20 @@ def _submission_path(uuid: str, *parts: str) -> str:
     return path
 
 
+def _package_files_path(kind: str, uuid: str, *parts: str, filename: str | None = None) -> str:
+    """Path for one exact release's file list, or one file when `filename` is set."""
+    segments = [_seg(uuid), kind, *(_seg(part) for part in parts), "files"]
+    if filename is not None:
+        segments.append(_seg(filename))
+    return "/repositories/" + "/".join(segments)
+
+
+def download_package_file(path: str, token: str, output: str) -> None:
+    """Download one package file. The caller checks the listing SHA-256 when it is present."""
+    data = api_request(path, token, json_body=False)
+    _write_output(output, data)
+
+
 def fetch_all(
     path: str,
     token: str,
@@ -501,8 +515,8 @@ def print_python_versions_table(body: dict) -> None:
     print(f"\n{len(versions)} version(s).")
 
 
-def print_python_files_table(rows: list) -> None:
-    """Print Python distribution files. Null metadata stays blank."""
+def print_package_files_table(rows: list) -> None:
+    """Print package files. Null metadata stays blank."""
     if not rows:
         print("No files found.")
         return
@@ -526,6 +540,36 @@ def print_python_files_table(rows: list) -> None:
         )
     print("\n".join(lines))
     print(f"\n{len(rows)} file(s).")
+
+
+def print_remediations_table(rows: list) -> None:
+    """Print exact releases and the advisories recorded on each one."""
+    if not rows:
+        print("No remediations found.")
+        return
+    header = ["ECOSYSTEM", "PACKAGE", "UPSTREAM", "RELEASE", "REPOSITORY", "ADVISORIES"]
+    lines = ["\t".join(header)]
+    for row in rows:
+        advisories = []
+        for item in row.get("advisories") or []:
+            advisory_id = str(item.get("advisory_id") or "")
+            upstream = ",".join(str(cve) for cve in (item.get("upstream") or []))
+            advisories.append(f"{advisory_id} [{upstream}]" if upstream else advisory_id)
+        lines.append(
+            "\t".join(
+                [
+                    str(row.get("ecosystem", "")),
+                    str(row.get("package_name", "")),
+                    str(row.get("upstream_version", "")),
+                    str(row.get("release_version", "")),
+                    str(row.get("repository_uuid", "")),
+                    "; ".join(advisories),
+                ]
+            )
+        )
+    print("\n".join(lines))
+    print(f"\n{len(rows)} release(s).")
+    print("An empty ADVISORIES cell means no advisory is recorded for that release.")
 
 
 def print_terms(body: dict) -> None:
@@ -669,6 +713,28 @@ def print_coverage_report(body: dict) -> None:
                 f"partial={item.get('partial_matches', '')} "
                 f"unmatched={item.get('unmatched', '')} {supported}"
             )
+
+
+def print_coverage_reports_table(rows: list) -> None:
+    if not rows:
+        print("No coverage reports found.")
+        return
+    header = ["UUID", "STATUS", "FORMAT", "TOTAL", "CREATED"]
+    lines = ["\t".join(header)]
+    for row in rows:
+        lines.append(
+            "\t".join(
+                [
+                    str(row.get("uuid", "")),
+                    str(row.get("status", "")),
+                    str(row.get("input_format", "")),
+                    str(row.get("total", "")),
+                    str(row.get("created_at", "")),
+                ]
+            )
+        )
+    print("\n".join(lines))
+    print(f"\n{len(rows)} report(s).")
 
 
 def print_coverage_packages_table(rows: list) -> None:
@@ -872,6 +938,13 @@ def handle_coverage_reports(args, token: str) -> None:
     service moves them onto the Lightwell API.
     """
     action = args.coverage_action
+    if action == "list":
+        rows = fetch_all("/coverage_reports/", token, {}, args.limit, base=COVERAGE_API_BASE)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_coverage_reports_table(rows)
+        return
     if action == "create":
         filename, data = _read_upload(args.file, MAX_COVERAGE_UPLOAD_BYTES)
         fields = []
@@ -897,6 +970,15 @@ def handle_coverage_reports(args, token: str) -> None:
         )
         _show_coverage_report(body, args.json)
         return
+    if action == "delete":
+        api_request(
+            f"/coverage_reports/{_seg(args.uuid)}",
+            token,
+            method="DELETE",
+            base=COVERAGE_API_BASE,
+        )
+        print(f"Deleted coverage report {args.uuid}.")
+        return
     if action == "packages":
         rows = fetch_all(
             f"/coverage_reports/{_seg(args.uuid)}/packages",
@@ -905,6 +987,7 @@ def handle_coverage_reports(args, token: str) -> None:
                 "search": args.search,
                 "ecosystem": args.ecosystem,
                 "match_status": args.match_status,
+                "cve_severities": args.cve_severities,
             },
             args.limit,
             base=COVERAGE_API_BASE,
@@ -1038,6 +1121,47 @@ def main() -> None:
         help="Only advisories from the highest rebuild (needs --package-name/--package-version).",
     )
 
+    p_rem = sub.add_parser(
+        "remediations",
+        parents=[common],
+        help="List exact remediated or predisclosure releases and their recorded advisories.",
+    )
+    p_rem.add_argument("--repository-uuid", dest="repository_uuid", help="Repository UUID.")
+    p_rem.add_argument(
+        "--ecosystem",
+        choices=["python", "maven", "npm"],
+        help="python (the server default), maven, or npm.",
+    )
+    p_rem.add_argument(
+        "--package-name",
+        dest="package_name",
+        help="Exact package name. Python names are PEP 503 normalized. "
+        "Maven names are case-sensitive groupId:artifactId. "
+        "npm names are case-sensitive @scope/name, or the unscoped name. "
+        "The - scope from npm-files is not part of this name.",
+    )
+    p_rem.add_argument(
+        "--upstream-version",
+        dest="upstream_version",
+        help="Exact upstream version.",
+    )
+    p_rem.add_argument(
+        "--release-version",
+        dest="release_version",
+        help="Exact full release, including the Lightwell suffix.",
+    )
+    p_rem.add_argument(
+        "--cve-id",
+        dest="cve_id",
+        help="Select releases whose recorded advisories contain this exact CVE id. "
+        "Each selected release still includes all of its advisories.",
+    )
+    p_rem.add_argument(
+        "--demo",
+        action="store_true",
+        help="Return demo repositories instead of production ones.",
+    )
+
     p_repo = sub.add_parser("repositories", parents=[common], help="List Lightwell repositories.")
     p_repo.add_argument("--search", help="Search term to filter by name or URL.")
     p_repo.add_argument("--name", help="Filter by repository name.")
@@ -1073,6 +1197,35 @@ def main() -> None:
     p_mdet.add_argument("name", help="Maven artifact ID.")
     p_mdet.add_argument("version", help="Maven package version.")
 
+    p_mfiles = sub.add_parser(
+        "maven-files",
+        parents=[common],
+        help="List files for one exact full Maven release.",
+    )
+    p_mfiles.add_argument("uuid", help="Repository UUID.")
+    p_mfiles.add_argument("group", help="Maven group ID.")
+    p_mfiles.add_argument("name", help="Maven artifact ID.")
+    p_mfiles.add_argument(
+        "version",
+        help="Exact full release, including its rebuild suffix.",
+    )
+    p_mfiles.add_argument(
+        "--sort-by",
+        dest="sort_by",
+        help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
+    )
+    p_mdl = sub.add_parser(
+        "maven-download",
+        parents=[common],
+        help="Download one file from an exact full Maven release.",
+    )
+    p_mdl.add_argument("uuid", help="Repository UUID.")
+    p_mdl.add_argument("group", help="Maven group ID.")
+    p_mdl.add_argument("name", help="Maven artifact ID.")
+    p_mdl.add_argument("version", help="Exact full release, including its rebuild suffix.")
+    p_mdl.add_argument("filename", help="Exact inventory filename.")
+    p_mdl.add_argument("--output", required=True, help="Path to write the file.")
+
     p_pvers = sub.add_parser(
         "python-versions", parents=[common], help="List versions of a Python package in a repository."
     )
@@ -1102,6 +1255,19 @@ def main() -> None:
         dest="sort_by",
         help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
     )
+    p_pdl = sub.add_parser(
+        "python-download",
+        parents=[common],
+        help="Download one file from an exact full Python release.",
+    )
+    p_pdl.add_argument("uuid", help="Repository UUID.")
+    p_pdl.add_argument("name", help="Python package normalized name.")
+    p_pdl.add_argument(
+        "version",
+        help="Exact full version, including any Lightwell build suffix such as 3.0.1+rhlw.2.",
+    )
+    p_pdl.add_argument("filename", help="Exact inventory filename.")
+    p_pdl.add_argument("--output", required=True, help="Path to write the file.")
 
     p_nvers = sub.add_parser(
         "npm-versions", parents=[common], help="List versions of a JavaScript package in a repository."
@@ -1123,6 +1289,41 @@ def main() -> None:
     )
     p_ndet.add_argument("name", help="JS package name.")
     p_ndet.add_argument("version", help="JS package upstream version.")
+
+    p_nfiles = sub.add_parser(
+        "npm-files",
+        parents=[common],
+        help="List files for one exact full npm release.",
+    )
+    p_nfiles.add_argument("uuid", help="Repository UUID.")
+    p_nfiles.add_argument(
+        "scope",
+        help="npm scope including @, such as @types. Use - for unscoped packages.",
+    )
+    p_nfiles.add_argument("name", help="Exact npm package name.")
+    p_nfiles.add_argument(
+        "version",
+        help="Exact full release, including its Lightwell suffix.",
+    )
+    p_nfiles.add_argument(
+        "--sort-by",
+        dest="sort_by",
+        help="Order by filename, filename:asc, or filename:desc (default filename:asc).",
+    )
+    p_ndl = sub.add_parser(
+        "npm-download",
+        parents=[common],
+        help="Download one file from an exact full npm release.",
+    )
+    p_ndl.add_argument("uuid", help="Repository UUID.")
+    p_ndl.add_argument(
+        "scope",
+        help="npm scope including @, such as @types. Use - for unscoped packages.",
+    )
+    p_ndl.add_argument("name", help="Exact npm package name.")
+    p_ndl.add_argument("version", help="Exact full release, including its Lightwell suffix.")
+    p_ndl.add_argument("filename", help="Exact inventory filename.")
+    p_ndl.add_argument("--output", required=True, help="Path to write the file.")
 
     sub.add_parser(
         "terms",
@@ -1209,9 +1410,12 @@ def main() -> None:
 
     p_cov = sub.add_parser(
         "coverage-reports",
-        help="Create and read Lightwell coverage reports.",
+        help="Create, list, read, and delete Lightwell coverage reports.",
     )
     coverage_actions = p_cov.add_subparsers(dest="coverage_action", required=True)
+    coverage_actions.add_parser(
+        "list", parents=[common], help="List coverage reports, newest first."
+    )
     p_cov_create = coverage_actions.add_parser(
         "create",
         parents=[common],
@@ -1226,12 +1430,16 @@ def main() -> None:
         "--catalog-source",
         dest="catalog_source",
         choices=["pulp", "db"],
-        help="Catalog used for analysis. Defaults to pulp when omitted.",
+        help="Catalog used for analysis. Defaults to db when omitted. Also accepts pulp.",
     )
     p_cov_get = coverage_actions.add_parser(
         "get", parents=[common], help="Get one coverage report."
     )
     p_cov_get.add_argument("uuid", help="Coverage report UUID.")
+    p_cov_del = coverage_actions.add_parser(
+        "delete", parents=[common], help="Delete a coverage report."
+    )
+    p_cov_del.add_argument("uuid", help="Coverage report UUID.")
     p_cov_pkgs = coverage_actions.add_parser(
         "packages",
         parents=[common],
@@ -1247,6 +1455,11 @@ def main() -> None:
         "--match-status",
         dest="match_status",
         help="Comma-separated match statuses: exact, partial, none.",
+    )
+    p_cov_pkgs.add_argument(
+        "--cve-severities",
+        dest="cve_severities",
+        help="Comma-separated CVE severities: critical, important, moderate, low.",
     )
 
     args = parser.parse_args()
@@ -1302,6 +1515,21 @@ def main() -> None:
             print(json.dumps(rows, indent=2))
         else:
             print_advisories_table(rows)
+    elif args.command == "remediations":
+        filters = {
+            "repository_uuid": args.repository_uuid,
+            "ecosystem": args.ecosystem,
+            "package_name": args.package_name,
+            "upstream_version": args.upstream_version,
+            "release_version": args.release_version,
+            "cve_id": args.cve_id,
+            "demo": "true" if args.demo else None,
+        }
+        rows = fetch_all("/remediations", token, filters, args.limit, refresh_token=refresh)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_remediations_table(rows)
     elif args.command == "repositories":
         filters = {
             "search": args.search,
@@ -1345,6 +1573,23 @@ def main() -> None:
             print(json.dumps(body, indent=2))
         else:
             print_detail(body)
+    elif args.command == "maven-files":
+        path = _package_files_path("java_packages", args.uuid, args.group, args.name, args.version)
+        rows = fetch_all(path, token, {"sort_by": args.sort_by}, args.limit)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_package_files_table(rows)
+    elif args.command == "maven-download":
+        path = _package_files_path(
+            "java_packages",
+            args.uuid,
+            args.group,
+            args.name,
+            args.version,
+            filename=args.filename,
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "python-versions":
         path = f"/repositories/{_seg(args.uuid)}/python_packages/{_seg(args.name)}"
         body = api_get(path, token, {})
@@ -1371,7 +1616,12 @@ def main() -> None:
         if args.json:
             print(json.dumps(rows, indent=2))
         else:
-            print_python_files_table(rows)
+            print_package_files_table(rows)
+    elif args.command == "python-download":
+        path = _package_files_path(
+            "python_packages", args.uuid, args.name, args.version, filename=args.filename
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "npm-versions":
         path = (
             f"/repositories/{_seg(args.uuid)}/javascript_packages/"
@@ -1392,6 +1642,25 @@ def main() -> None:
             print(json.dumps(body, indent=2))
         else:
             print_detail(body)
+    elif args.command == "npm-files":
+        path = _package_files_path(
+            "javascript_packages", args.uuid, args.scope, args.name, args.version
+        )
+        rows = fetch_all(path, token, {"sort_by": args.sort_by}, args.limit)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+        else:
+            print_package_files_table(rows)
+    elif args.command == "npm-download":
+        path = _package_files_path(
+            "javascript_packages",
+            args.uuid,
+            args.scope,
+            args.name,
+            args.version,
+            filename=args.filename,
+        )
+        download_package_file(path, token, args.output)
     elif args.command == "terms":
         body = api_get("/terms/required", token, {})
         if args.json:
