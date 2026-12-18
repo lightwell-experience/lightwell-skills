@@ -9,9 +9,11 @@ user-invocable: true
 
 # Explain a Lightwell version string
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Read the stream and the upstream version from the string. When the user also names a package, add the CVE ids that build addresses. Leave any upgrade choice to the user.
 
-Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Run commands from the repository root and pass `--json`. The table view omits `upstream`.
+Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Pass `--json`. The table view omits `upstream`.
 
 ## Read the string
 
@@ -49,7 +51,7 @@ Ask for the package name when the user did not give one. The version string has 
 `--package-version` filters by the upstream version, not the Lightwell build. Pass the upstream version parsed above (`5.3.39` for `5.3.39.rhlw-00003-n-00001`, `1.2.3` for `1.2.4-rhlw.3`).
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py advisories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories \
   --package-name org.springframework:spring-beans --package-version 5.3.39 --json
 ```
 

@@ -1,0 +1,11 @@
+{
+  "name": "lightwell-skills",
+  "owner": { "name": "lightwell-experience" },
+  "plugins": [
+    {
+      "name": "lightwell-skills",
+      "source": "./",
+      "description": "Explore Lightwell packages, builds, repositories and security advisories."
+    }
+  ]
+}

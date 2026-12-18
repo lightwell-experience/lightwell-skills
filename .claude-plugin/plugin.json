@@ -1,0 +1,12 @@
+{
+  "name": "lightwell-skills",
+  "description": "Lightwell package and security data skills — CVE triage, version explanation, build pinning, changelogs, stream repositories, and Network API queries.",
+  "skills": [
+    "./.claude/skills/explain-version",
+    "./.claude/skills/network-api",
+    "./.claude/skills/pin-builds",
+    "./.claude/skills/remediation-changelog",
+    "./.claude/skills/stream-repositories",
+    "./.claude/skills/triage-cve"
+  ]
+}

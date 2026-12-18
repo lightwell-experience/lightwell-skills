@@ -6,9 +6,11 @@ user-invocable: true
 
 # Lightwell Network API Skill
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Query Lightwell package and advisory data from the **Lightwell Network** API on `console.redhat.com`. This is the cross-repo view of packages Lightwell has published — filterable by ecosystem, name, and security level (validated / remediated / predisclosure).
 
-Access requires a Red Hat identity that belongs to a group granting the **Repositories Viewer** role — either a **service account** (the recommended default) or **your own user account**. There is no pre-existing group for this — someone with permission to manage user access creates a group, assigns it the **Repositories Viewer** role, and adds the account to it. The bundled script (`scripts/fetch_lightwell_packages.py`, relative to the repo root) handles the SSO token exchange and the API calls; it has no third-party dependencies (Python stdlib only).
+Access requires a Red Hat identity that belongs to a group granting the **Repositories Viewer** role — either a **service account** (the recommended default) or **your own user account**. There is no pre-existing group for this — someone with permission to manage user access creates a group, assigns it the **Repositories Viewer** role, and adds the account to it. The bundled Python helper handles the SSO token exchange and API calls using only the standard library.
 
 > **Who can manage the group:** Creating a group, assigning it a role, and adding members requires either the **Organization Administrator** or the **User Access Administrator** role. If you have neither, contact an org admin in your organization to do it (or to grant you the User Access Administrator role). If you are unsure who your org admins are, contact Red Hat technical support.
 
@@ -49,14 +51,14 @@ The API only checks the `Authorization: Bearer <token>` header — it does not c
 
 ```bash
 export LW_OFFLINE_TOKEN="<offline-token>"
-python3 scripts/fetch_lightwell_packages.py packages --name jackson
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages --name jackson
 ```
 
 **Existing bearer token (one-off).** If you already have an access token — e.g. copied from the `Authorization` header of an `/api/...` request in a logged-in console.redhat.com browser session — pass it through as-is. Console session tokens live only a few minutes, so this suits a single exploratory call, not a script:
 
 ```bash
 export LW_BEARER_TOKEN="<access-token>"
-python3 scripts/fetch_lightwell_packages.py packages --name jackson
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages --name jackson
 ```
 
 Both have CLI equivalents (`--offline-token`, `--token`); `--client-id` / `--client-secret` likewise select the service account. Prefer env vars, since CLI flags land in shell history. An explicit flag beats an environment variable from a lower tier: `--offline-token` wins over a leftover `LW_BEARER_TOKEN`, and `--client-id` / `--client-secret` win over both token env vars. Within flags, then within the environment, precedence is bearer token → offline token → service-account credentials.
@@ -103,10 +105,10 @@ def list_packages(token, **filters):
 
 ## Invocation
 
-Run the bundled script by its path relative to the repo root (from the `lightwell-skills` git directory):
+Run the bundled script using the helper path described above:
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py <command> [filters]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" <command> [filters]
 ```
 
 Run with `--help` (or `<command> --help`) for the full flag list.
@@ -114,7 +116,7 @@ Run with `--help` (or `<command> --help`) for the full flag list.
 ### `packages` — list packages (cross-repo)
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py packages \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages \
     [--ecosystem maven|python|npm] [--name <substring>] [--search <substring>] \
     [--repository <repo>] [--security-level validated|remediated|predisclosure] \
     [--sort-by group/name|name|scope/name|last_publication] [--demo] [--limit N] [--json]
@@ -123,7 +125,7 @@ python3 scripts/fetch_lightwell_packages.py packages \
 ### `package-versions` — list versions with CVE filters
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
     [--ecosystem ...] [--name <substring>] [--security-level ...] \
     [--resolves-cve CVE-YYYY-NNNN] [--vulnerable-to-cve CVE-YYYY-NNNN] \
     [--demo] [--limit N] [--json]
@@ -134,7 +136,7 @@ python3 scripts/fetch_lightwell_packages.py package-versions \
 ### `advisories` — list security advisories
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py advisories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories \
     [--repository <repo>] [--package-name <exact>] [--package-version <exact>] \
     [--advisory-id <exact>] [--name <substring>] \
     [--severity-min low|moderate|important|critical] \
@@ -146,7 +148,7 @@ python3 scripts/fetch_lightwell_packages.py advisories \
 ### `repositories` — list Lightwell repositories
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py repositories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" repositories \
     [--search <term>] [--name <exact>] [--content-type maven|python|npm] \
     [--sort-by name|url|status] [--limit N] [--json]
 ```
@@ -154,7 +156,7 @@ python3 scripts/fetch_lightwell_packages.py repositories \
 ### `repo-packages` — list packages in one repository
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py repo-packages <uuid> \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" repo-packages <uuid> \
     [--search <term>] [--sort-by name|last_updated] [--limit N] [--json]
 ```
 
@@ -162,23 +164,23 @@ python3 scripts/fetch_lightwell_packages.py repo-packages <uuid> \
 
 ```bash
 # All versions of a Maven package
-python3 scripts/fetch_lightwell_packages.py maven-versions <uuid> <group> <name> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" maven-versions <uuid> <group> <name> [--json]
 # Builds for one Maven version
-python3 scripts/fetch_lightwell_packages.py maven-detail <uuid> <group> <name> <version> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" maven-detail <uuid> <group> <name> <version> [--json]
 
 # All versions of a Python package
-python3 scripts/fetch_lightwell_packages.py python-versions <uuid> <name> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" python-versions <uuid> <name> [--json]
 # Metadata/distributions for one Python version
-python3 scripts/fetch_lightwell_packages.py python-detail <uuid> <name> <version> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" python-detail <uuid> <name> <version> [--json]
 # Wheels and source archives for one exact Python release
-python3 scripts/fetch_lightwell_packages.py python-files <uuid> <name> <version> \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" python-files <uuid> <name> <version> \
     [--sort-by filename|filename:asc|filename:desc] [--limit N] [--json]
 
 # All versions of a JavaScript package. <scope> is the npm scope, such as @types.
 # Unscoped packages use - as the scope.
-python3 scripts/fetch_lightwell_packages.py npm-versions <uuid> <scope> <name> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" npm-versions <uuid> <scope> <name> [--json]
 # Metadata for one JavaScript version
-python3 scripts/fetch_lightwell_packages.py npm-detail <uuid> <scope> <name> <version> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" npm-detail <uuid> <scope> <name> <version> [--json]
 ```
 
 Get the `<uuid>` from the `repositories` command. The version and detail endpoints are single-fetch (not paginated). `python-files` is paginated.
@@ -188,7 +190,7 @@ Get the `<uuid>` from the `repositories` command. The version and detail endpoin
 ### `terms` — check whether Lightwell terms must be accepted
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py terms [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" terms [--json]
 ```
 
 `GET /terms/required` reports whether the current account must accept terms. When acceptance is required, the response includes the site and the event names. Other read commands return **428** until the terms are accepted at [https://console.redhat.com/lightwell](https://console.redhat.com/lightwell).
@@ -198,20 +200,20 @@ python3 scripts/fetch_lightwell_packages.py terms [--json]
 Creating, adding files, deleting, and submitting require the **Lightwell clearinghouse** feature. Processing and downloads require **Lightwell clearinghouse read**, and the caller's username must be listed on the submission's CID. Downloads are available once the submission is submitted or processed. Each file can be at most 50 MiB, and `add-files` accepts at most 20 files.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py submissions list [--limit N] [--json]
-python3 scripts/fetch_lightwell_packages.py submissions get <uuid> [--json]
-python3 scripts/fetch_lightwell_packages.py submissions create --file intake.json [--json]
-python3 scripts/fetch_lightwell_packages.py submissions create-csv --name <label> --file vulns.csv [--json]
-python3 scripts/fetch_lightwell_packages.py submissions add-files <uuid> <file> [<file> ...] [--json]
-python3 scripts/fetch_lightwell_packages.py submissions delete-file <uuid> <filename>
-python3 scripts/fetch_lightwell_packages.py submissions delete <uuid>
-python3 scripts/fetch_lightwell_packages.py submissions submit <uuid> [--json]
-python3 scripts/fetch_lightwell_packages.py submissions process <uuid> [--json]
-python3 scripts/fetch_lightwell_packages.py submissions packages <uuid> \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions list [--limit N] [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions get <uuid> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions create --file intake.json [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions create-csv --name <label> --file vulns.csv [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions add-files <uuid> <file> [<file> ...] [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions delete-file <uuid> <filename>
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions delete <uuid>
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions submit <uuid> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions process <uuid> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions packages <uuid> \
     [--ecosystem Java,Unknown] [--valid-purl true|false] [--limit N] [--json]
-python3 scripts/fetch_lightwell_packages.py submissions download <uuid> --output <path>
-python3 scripts/fetch_lightwell_packages.py submissions download-file <uuid> <filename> --output <path>
-python3 scripts/fetch_lightwell_packages.py submissions archive <uuid> --output <path>
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions download <uuid> --output <path>
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions download-file <uuid> <filename> --output <path>
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" submissions archive <uuid> --output <path>
 ```
 
 `create` posts an intake JSON file. It needs `name` and a non-empty `vulnerabilities` array. Each vulnerability needs `vulnerability_id`, `packageurl`, `title`, and `description`. `create-csv` uses those names as the header. `vulnerability_id`, `packageurl`, `title`, and `description` are required columns. Optional columns are `component_name`, `component_version`, `cvss_severity`, `cvss_score`, `cwe`, `cvss_vector`, `exploit_tested`, `reproducer_filename`, and `customer_priority`. The CSV must be UTF-8. Deleting the original submission file deletes the whole submission. Only the user who created a pending submission can delete it, delete its files, or submit it.
@@ -221,10 +223,10 @@ python3 scripts/fetch_lightwell_packages.py submissions archive <uuid> --output 
 These calls use the content-sources base above and require the **Lightwell Lens** feature. They can return **428** until terms are accepted. A manifest can be at most 15 MiB. `catalog_source` defaults to `pulp`. Package rows are available once analysis has completed. The `CVES` column is `critical/important/moderate/low`.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py coverage-reports create \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" coverage-reports create \
     --file <manifest> [--catalog-source pulp|db] [--json]
-python3 scripts/fetch_lightwell_packages.py coverage-reports get <uuid> [--json]
-python3 scripts/fetch_lightwell_packages.py coverage-reports packages <uuid> \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" coverage-reports get <uuid> [--json]
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" coverage-reports packages <uuid> \
     [--search <name>] [--ecosystem <list>] [--match-status exact,partial,none] \
     [--limit N] [--json]
 ```
@@ -238,34 +240,34 @@ python3 scripts/fetch_lightwell_packages.py coverage-reports packages <uuid> \
 
 ## Query examples
 
-Paths are relative to the repo root (run from the `lightwell-skills` git directory):
+Use the same helper path as above:
 
 ```bash
 # All remediated maven packages matching "spring"
-python3 scripts/fetch_lightwell_packages.py packages --ecosystem maven --name spring --security-level remediated
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages --ecosystem maven --name spring --security-level remediated
 
 # Predisclosure packages (requires the predisclosure entitlement on the account)
-python3 scripts/fetch_lightwell_packages.py packages --security-level predisclosure
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages --security-level predisclosure
 
 # Versions of spring-beans that resolve a specific CVE
-python3 scripts/fetch_lightwell_packages.py package-versions --name spring-beans --resolves-cve CVE-2022-22965
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions --name spring-beans --resolves-cve CVE-2022-22965
 
 # Raw JSON for scripting
-python3 scripts/fetch_lightwell_packages.py packages --name jackson --json
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" packages --name jackson --json
 
 # Advisories for an upstream version. Match a Lightwell build in fixed_versions.
-python3 scripts/fetch_lightwell_packages.py advisories --package-name org.springframework:spring-beans --package-version 5.3.17 --severity-min critical
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories --package-name org.springframework:spring-beans --package-version 5.3.17 --severity-min critical
 
 # List maven repositories, then drill into one
-python3 scripts/fetch_lightwell_packages.py repositories --content-type maven
-python3 scripts/fetch_lightwell_packages.py maven-versions <uuid> org.springframework spring-beans
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" repositories --content-type maven
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" maven-versions <uuid> org.springframework spring-beans
 
 # Versions of a scoped JavaScript package, then an unscoped one
-python3 scripts/fetch_lightwell_packages.py npm-versions <uuid> @types is-odd
-python3 scripts/fetch_lightwell_packages.py npm-versions <uuid> - left-pad
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" npm-versions <uuid> @types is-odd
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" npm-versions <uuid> - left-pad
 
 # Files for one exact Python release, including its build suffix
-python3 scripts/fetch_lightwell_packages.py python-files <uuid> lightwell-fixture 3.0.1+rhlw.2
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" python-files <uuid> lightwell-fixture 3.0.1+rhlw.2
 ```
 
 ## Filter reference

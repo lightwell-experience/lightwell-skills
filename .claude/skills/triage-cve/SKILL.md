@@ -9,9 +9,11 @@ user-invocable: true
 
 # Triage a Lightwell vulnerability id
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Answer "is this fixed in Lightwell?" from the Network API. Present the rows and what each stream promises. Leave the version choice to the user.
 
-Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Run the commands below from the repository root. Always pass `--json`. The table view omits `upstream`, and that array is the CVE list for the advisory.
+Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Always pass `--json`. The table view omits `upstream`, and that array is the CVE list for the advisory.
 
 ## Classify the id first
 
@@ -28,19 +30,19 @@ Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api
 Substitute the id. Run all five. Add `--name <substring>` only when the user named a package, then keep rows whose name actually matches — `--name` is a substring.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --resolves-cve CVE-2022-22965 --security-level remediated --json
 
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --resolves-cve CVE-2022-22965 --security-level predisclosure --json
 
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --resolves-cve CVE-2022-22965 --security-level validated --json
 
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --vulnerable-to-cve CVE-2022-22965 --json
 
-python3 scripts/fetch_lightwell_packages.py advisories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories \
   --cve-id CVE-2022-22965 --json
 ```
 

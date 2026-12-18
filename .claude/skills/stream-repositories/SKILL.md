@@ -9,16 +9,18 @@ user-invocable: true
 
 # List Lightwell repositories by stream
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Show the repositories for each publication stream and what that stream promises. Leave the choice of stream to the user.
 
-Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Run the command from the repository root and pass `--json`.
+Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Pass `--json`.
 
 ## Query
 
 `repositories` has no security-level filter. Pass `--content-type` when the user names an ecosystem, then group the rows by `security_level`.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py repositories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" repositories \
   --content-type maven --json
 ```
 

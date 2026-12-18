@@ -8,16 +8,18 @@ user-invocable: true
 
 # List Lightwell builds for one pinned version
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Find the `rhlw` baselines and `.n` builds that patch one upstream version, and list the CVEs on each. Leave the version choice to the user.
 
-Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). How to read one version string lives in [explain-version](../explain-version/SKILL.md). Run commands from the repository root and pass `--json`. The table view omits `upstream`.
+Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). How to read one version string lives in [explain-version](../explain-version/SKILL.md). Pass `--json`. The table view omits `upstream`.
 
 ## Find the builds
 
 `--name` is a substring. Keep rows whose `name` is the artifact the user named. A Maven row also has `group`. For advisories, `--package-name` is `group:name`, such as `org.springframework:spring-beans`. `spring-beans` or `jsoup` alone returns no advisories. Python and npm use `name`.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --name spring-beans --json
 ```
 
@@ -40,7 +42,7 @@ No matching row means this account's data has no Lightwell build of that pin. Sa
 `--package-version` filters by the upstream pin, not the Lightwell build. Query the pin once. For an npm pin `1.2.3`, that value is still `1.2.3`, even though the builds are named `1.2.4-rhlw…`.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py advisories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories \
   --package-name org.springframework:spring-beans --package-version 5.3.39 --json
 ```
 

@@ -8,9 +8,11 @@ user-invocable: true
 
 # Compare two Lightwell releases of one package
 
+Run the examples from the user's project so relative input paths work. The helper path uses `${CLAUDE_SKILL_DIR}` because it works with both a local checkout and an installed plugin.
+
 Show the CVE difference between two published versions. `upstream` on each advisory is the CVE list for that release. Leave the version choice to the user.
 
-Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Stream meanings for a single id live in [triage-cve](../triage-cve/SKILL.md). Run the commands below from the repository root. Always pass `--json`. The table view omits `upstream`.
+Credentials, roles, and the 403 / 428 setup live in [network-api](../network-api/SKILL.md). Stream meanings for a single id live in [triage-cve](../triage-cve/SKILL.md). Always pass `--json`. The table view omits `upstream`.
 
 ## Resolve the two versions
 
@@ -27,7 +29,7 @@ Java counters are zero-padded. `rhlw-00001` is baseline 1. Python and npm use th
 When the user names a package and two baselines, list versions first and keep rows whose `name` is the artifact they named. `--name` is a substring. A package-version row stores the upstream version in `version` and the Lightwell suffix in `release`. Match the baseline in `release`, not in `version`. The published build is `version` and `release` joined: Java `5.3.39` and `rhlw-00001` make `5.3.39.rhlw-00001` (`1.2.5.Final` joins with `-`); Python `1.2.3` and `rhlw.1` make `1.2.3+rhlw.1`; npm `1.2.3` and `rhlw.1` make `1.2.4-rhlw.1`. For a Maven advisory, `--package-name` is `group:name`, such as `org.springframework:spring-beans`. The artifact alone returns no advisories.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py package-versions \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" package-versions \
   --name spring-beans --json
 ```
 
@@ -40,7 +42,7 @@ The later version is the one that sorts higher in that ecosystem: a higher basel
 `--package-version` filters by the upstream version, not the Lightwell build. Pass the upstream version parsed from the build: `5.3.39` for `5.3.39.rhlw-00001`, and `1.2.3` for `1.2.4-rhlw.3`. Two builds of the same upstream share one query.
 
 ```bash
-python3 scripts/fetch_lightwell_packages.py advisories \
+python3 "${CLAUDE_SKILL_DIR}/../../../scripts/fetch_lightwell_packages.py" advisories \
   --package-name org.springframework:spring-beans --package-version 5.3.39 --json
 ```
 
